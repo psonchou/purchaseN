@@ -1,4 +1,3 @@
-YAML
 name: purchase_query_app
 description: A standalone offline Android app for querying purchase records from Excel.
 publish_to: 'none'
