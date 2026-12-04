@@ -17,27 +17,55 @@ jobs:
           if [ ! -d "android" ]; then
             flutter create --platforms=android .
           fi
-      - name: Force Android compileSdk and targetSdk to 36
+      - name: Force compileSdk and targetSdk to 36 across project and subprojects
         run: |
           python3 - <<'EOF'
           from pathlib import Path
           import re
 
-          patterns = [
-              (r"(compileSdk\s*=\s*)([^\s\n]+)", r"\g<1>36"),
-              (r"(compileSdkVersion\s*=?\s*)([^\s\n]+)", r"\g<1>36"),
-              (r"(targetSdk\s*=\s*)([^\s\n]+)", r"\g<1>36"),
-              (r"(targetSdkVersion\s*=?\s*)([^\s\n]+)", r"\g<1>36"),
-          ]
-
           for path in Path("android").rglob("build.gradle*"):
-              original = path.read_text(encoding="utf-8")
-              updated = original
-              for pat, repl in patterns:
-                  updated = re.sub(pat, repl, updated)
-              if updated != original:
+              text = path.read_text(encoding="utf-8")
+              updated = re.sub(r"(compileSdk\s*=?\s*)(\d+|flutter\.compileSdkVersion)", r"\g<1>36", text)
+              updated = re.sub(r"(compileSdkVersion\s*=?\s*)(\d+|flutter\.compileSdkVersion)", r"\g<1>36", updated)
+              updated = re.sub(r"(targetSdk\s*=?\s*)(\d+|flutter\.targetSdkVersion)", r"\g<1>36", updated)
+              updated = re.sub(r"(targetSdkVersion\s*=?\s*)(\d+|flutter\.targetSdkVersion)", r"\g<1>36", updated)
+              if updated != text:
                   path.write_text(updated, encoding="utf-8")
                   print(f"Updated {path}")
+
+          root_kts = Path("android/build.gradle.kts")
+          root_groovy = Path("android/build.gradle")
+
+          hook_kts = """
+subprojects {
+    afterEvaluate {
+        val ext = extensions.findByName("android")
+        if (ext != null) {
+            val method = ext.javaClass.methods.firstOrNull { it.name == "setCompileSdk" && it.parameterCount == 1 }
+            method?.invoke(ext, 36)
+        }
+    }
+}
+"""
+          hook_groovy = """
+subprojects {
+    afterEvaluate {
+        if (project.hasProperty("android")) {
+            project.android.compileSdkVersion 36
+        }
+    }
+}
+"""
+          if root_kts.exists():
+              t = root_kts.read_text(encoding="utf-8")
+              if "setCompileSdk" not in t:
+                  root_kts.write_text(t + hook_kts, encoding="utf-8")
+                  print("Appended subprojects compileSdk hook to android/build.gradle.kts")
+          elif root_groovy.exists():
+              t = root_groovy.read_text(encoding="utf-8")
+              if "compileSdkVersion 36" not in t:
+                  root_groovy.write_text(t + hook_groovy, encoding="utf-8")
+                  print("Appended subprojects compileSdk hook to android/build.gradle")
           EOF
       - name: Cache Gradle and Pub
         uses: actions/cache@v4
