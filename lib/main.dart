@@ -35,7 +35,7 @@ class SearchHomePage extends StatefulWidget {
 
 class _SearchHomePageState extends State<SearchHomePage> {
   Database? _database;
-  List<dynamic> _searchResults = [];
+  List> _searchResults = [];
   int _totalCount = 0;
   bool _isLoading = false;
   String _keyword = '';
