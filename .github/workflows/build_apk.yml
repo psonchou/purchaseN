@@ -8,12 +8,31 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
-      - name: Initialize missing platform folders if needed
-        run: flutter create .
+      - name: Initialize Android platform if missing
+        run: |
+          if [ ! -d "android" ]; then
+            flutter create --platforms=android .
+          fi
+      - name: Update Android compileSdk and targetSdk to 36
+        run: |
+          python3 - <<'EOF'
+          from pathlib import Path
+          import re
+
+          for path in Path("android").rglob("build.gradle*"):
+              text = path.read_text(encoding="utf-8")
+              updated = re.sub(r"\bcompileSdk\s*=?\s*(\d+|flutter\.compileSdkVersion)", "compileSdk = 36", text)
+              updated = re.sub(r"\bcompileSdkVersion\s*(\d+|flutter\.compileSdkVersion)", "compileSdkVersion 36", updated)
+              updated = re.sub(r"\btargetSdk\s*=?\s*(\d+|flutter\.targetSdkVersion)", "targetSdk = 36", updated)
+              updated = re.sub(r"\btargetSdkVersion\s*(\d+|flutter\.targetSdkVersion)", "targetSdkVersion 36", updated)
+              if updated != text:
+                  path.write_text(updated, encoding="utf-8")
+                  print(f"Updated {path}")
+          EOF
       - name: Get dependencies
         run: flutter pub get
       - name: Build APK
