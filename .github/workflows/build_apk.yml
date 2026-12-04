@@ -39,10 +39,28 @@ jobs:
                   path.write_text(updated, encoding="utf-8")
                   print(f"Updated {path}")
           EOF
+      - name: Cache Gradle and Pub
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.pub-cache
+          key: gradle-pub-${{ runner.os }}-${{ hashFiles('pubspec.yaml') }}
+          restore-keys: |
+            gradle-pub-${{ runner.os }}-
       - name: Get dependencies
         run: flutter pub get
-      - name: Build APK
-        run: flutter build apk --release
+      - name: Build APK with retry on rate limit
+        run: |
+          for attempt in 1 2 3; do
+            if flutter build apk --release; then
+              exit 0
+            fi
+            echo "Build attempt $attempt failed, waiting before retry..."
+            sleep $((attempt * 20))
+          done
+          exit 1
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
